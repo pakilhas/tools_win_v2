@@ -13,6 +13,7 @@ import subprocess
 import threading
 import json
 import inventory_module
+import company_programs
 import tkinter as tk
 import sv_ttk
 from tkinter import ttk, messagebox, simpledialog
@@ -153,6 +154,7 @@ class WindowsOptimizerApp:
             
             ("system", "Ferramentas do Sistema", self.show_network_tab),
             ("programs", "Programas (Choco)", self.show_programs_tab),
+            ("company_programs", "Programas por Empresa", self.show_company_programs_tab),
             ("agents", "Agentes", self.show_agents_tab),
         ]
 
@@ -251,7 +253,10 @@ class WindowsOptimizerApp:
             ("AnyDesk", "anydesk", "AnyDeskSoftwareGmbH.AnyDesk", "Acesso Remoto e Nuvem"),
             ("TeamViewer", "teamviewer", "TeamViewer.TeamViewer", "Acesso Remoto e Nuvem"),
             ("RustDesk", "rustdesk", "RustDesk.RustDesk", "Acesso Remoto e Nuvem"),
+            ("DWAgent", None, "DWService.DWAgent", "Acesso Remoto e Nuvem"),
+            ("OpenVPN Connect", "openvpn-connect", "OpenVPNTechnologies.OpenVPNConnect", "Acesso Remoto e Nuvem"),
             ("Google Drive", "googledrive", "Google.GoogleDrive", "Acesso Remoto e Nuvem"),
+            ("OneDrive", "onedrive", "Microsoft.OneDrive", "Acesso Remoto e Nuvem"),
             ("Dropbox", "dropbox", "Dropbox.Dropbox", "Acesso Remoto e Nuvem"),
             # Utilitários e Sistema
             ("7-Zip", "7zip", "7zip.7zip", "Utilitários e Sistema"),
@@ -273,6 +278,8 @@ class WindowsOptimizerApp:
             ("Visual Studio Code", "vscode", "Microsoft.VisualStudioCode", "Runtimes e Desenvolvimento"),
             ("Git", "git", "Git.Git", "Runtimes e Desenvolvimento"),
             ("Python 3", "python3", "Python.Python.3.12", "Runtimes e Desenvolvimento"),
+            (".NET Framework 3.5 (Windows)", "dism:NetFx3", None, "Recursos do Windows"),
+            ("SMB 1.0 (Windows)", "dism:SMB1Protocol", None, "Recursos do Windows"),
         ]
 
         # Programas Offline padrão (pasta programas)
@@ -523,7 +530,13 @@ class WindowsOptimizerApp:
                     try:
                         if method == "online":
                             choco_id, winget_id = pkg
-                            if pref_mode == "choco":
+                            if choco_id and str(choco_id).startswith("dism:"):
+                                feat = choco_id.split(":", 1)[1]
+                                res = subprocess.run(["dism", "/online", "/enable-feature", f"/featurename:{feat}", "/All", "/NoRestart"], capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
+                                ok = (res.returncode in (0, 3010))
+                                if not ok:
+                                    write_prog_log(f"FALHA DISM ({feat}): {res.stderr or res.stdout}")
+                            elif pref_mode == "choco":
                                 if choco_id and choco_bin:
                                     ok, out = try_choco(choco_bin, choco_id)
                                     if not ok:
@@ -585,6 +598,444 @@ class WindowsOptimizerApp:
         ttk.Button(top_btns, text="Abrir Pasta 'programas'", command=lambda: os.startfile(programas_dir)).pack(side='left', padx=(0, 5))
         btn_install_sel = ttk.Button(top_btns, text="Instalar Selecionados", command=run_selected_installs)
         btn_install_sel.pack(side='right')
+
+    def show_company_programs_tab(self):
+        import shutil
+        import urllib.request
+        import datetime
+
+        lbl = ttk.Label(self.content_area, text="Programas por Empresa", font=('Segoe UI', 16, 'bold'))
+        lbl.pack(anchor='w', pady=(0, 8))
+
+        base_app_dir = os.path.dirname(sys.executable) if getattr(sys, 'frozen', False) else os.path.dirname(os.path.abspath(__file__))
+        programas_dir = os.path.join(base_app_dir, "programas")
+        os.makedirs(programas_dir, exist_ok=True)
+        log_file_path = r"C:\ProgramData\ToolsWin\instalador.log"
+
+        data_state = {"data": company_programs.load_companies_data()}
+
+        def get_choco_exe():
+            p = shutil.which("choco")
+            if p and os.path.exists(p):
+                return p
+            dp = r"C:\ProgramData\chocolatey\bin\choco.exe"
+            return dp if os.path.exists(dp) else None
+
+        def check_internet():
+            try:
+                urllib.request.urlopen("https://community.chocolatey.org", timeout=5)
+                return True
+            except Exception:
+                return False
+
+        # Card superior: Seleção de Empresa e Gerenciamento
+        top_card = ttk.Frame(self.content_area, style='Card.TFrame', padding=12)
+        top_card.pack(fill='x', pady=(0, 10))
+
+        row1 = ttk.Frame(top_card)
+        row1.pack(fill='x', pady=(0, 6))
+
+        ttk.Label(row1, text="Empresa:", font=('Segoe UI', 10, 'bold')).pack(side='left', padx=(0, 8))
+        comp_var = tk.StringVar()
+        cmb_comp = ttk.Combobox(row1, textvariable=comp_var, state="readonly", width=32)
+        cmb_comp.pack(side='left', padx=(0, 8))
+
+        row2 = ttk.Frame(top_card)
+        row2.pack(fill='x', pady=(0, 6))
+
+        ttk.Label(row2, text="Método preferencial:").pack(side='left', padx=(0, 8))
+        pref_var = tk.StringVar(value="choco")
+        ttk.Radiobutton(row2, text="Chocolatey (fallback Winget)", variable=pref_var, value="choco").pack(side='left', padx=(0, 10))
+        ttk.Radiobutton(row2, text="Winget (fallback Chocolatey)", variable=pref_var, value="winget").pack(side='left')
+
+        row3 = ttk.Frame(top_card)
+        row3.pack(fill='x')
+
+        # Split principal: Checklist da empresa + Log
+        main_split = ttk.Frame(self.content_area)
+        main_split.pack(fill='both', expand=True)
+
+        left_frame = ttk.Frame(main_split)
+        left_frame.pack(side='left', fill='both', expand=True, padx=(0, 10))
+
+        canvas = tk.Canvas(left_frame, bg=COLOR_BG, highlightthickness=0)
+        scrollbar = ttk.Scrollbar(left_frame, orient="vertical", command=canvas.yview)
+        scrollable_frame = ttk.Frame(canvas, style='TFrame')
+        scrollable_frame.bind("<Configure>", lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
+        canvas_window = canvas.create_window((0, 0), window=scrollable_frame, anchor="nw")
+        canvas.bind("<Configure>", lambda e: canvas.itemconfig(canvas_window, width=e.width))
+        canvas.pack(side="left", fill="both", expand=True)
+        scrollbar.pack(side="right", fill="y")
+        canvas.configure(yscrollcommand=scrollbar.set)
+
+        def _on_wheel(event):
+            canvas.yview_scroll(int(-1 * (event.delta / 120)), "units")
+        canvas.bind("<Enter>", lambda e: canvas.bind_all("<MouseWheel>", _on_wheel))
+        canvas.bind("<Leave>", lambda e: canvas.unbind_all("<MouseWheel>"))
+
+        right_frame = ttk.Frame(main_split, width=380)
+        right_frame.pack(side='right', fill='both', expand=True)
+
+        lbl_action = ttk.Label(right_frame, text="Selecione a empresa e clique em Instalar.", font=('Segoe UI', 9))
+        lbl_action.pack(anchor='w', pady=(0, 4))
+        progress_bar = ttk.Progressbar(right_frame, mode='determinate')
+        progress_bar.pack(fill='x', pady=(0, 8))
+        txt_log = tk.Text(right_frame, bg="#141418", fg="#e0e0e0", font=('Consolas', 9), wrap='word', state='disabled')
+        txt_log.pack(fill='both', expand=True)
+
+        item_vars = []  # list of (BooleanVar, item_dict, idx)
+
+        def write_log(msg):
+            ts = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            line = f"[{ts}] {msg}\n"
+            try:
+                with open(log_file_path, "a", encoding="utf-8") as lf:
+                    lf.write(line)
+            except Exception:
+                pass
+            def _append():
+                txt_log.configure(state='normal')
+                txt_log.insert('end', line)
+                txt_log.see('end')
+                txt_log.configure(state='disabled')
+            self.root.after(0, _append)
+
+        def find_offline_for_company(comp_name, prefix):
+            if not prefix:
+                return None
+            safe_comp = "".join(c for c in comp_name if c.isalnum() or c in (" ", ".", "_", "-")).strip()
+            search_dirs = [os.path.join(programas_dir, safe_comp), os.path.join(programas_dir, comp_name), programas_dir]
+            for d in search_dirs:
+                if os.path.exists(d):
+                    for fname in os.listdir(d):
+                        if fname.lower().startswith(prefix.lower()) and fname.lower().endswith((".exe", ".msi")):
+                            return os.path.join(d, fname)
+            return None
+
+        def get_item_badge(item):
+            t = item.get("type", "manual")
+            if t == "online":
+                return "[Choco/Winget]"
+            if t == "feature":
+                return f"[Windows: {item.get('feature', '')}]"
+            if t == "offline":
+                return "[Offline/Fallback]"
+            return "[Manual/Config]"
+
+        def render_company_items(*_args):
+            for child in scrollable_frame.winfo_children():
+                child.destroy()
+            item_vars.clear()
+            comp = comp_var.get()
+            items = data_state["data"].get("companies", {}).get(comp, [])
+            if not items:
+                ttk.Label(scrollable_frame, text="Nenhum programa cadastrado nesta empresa.").pack(anchor='w', padx=10, pady=10)
+                return
+
+            for idx, item in enumerate(items):
+                row_f = ttk.Frame(scrollable_frame)
+                row_f.pack(fill='x', padx=8, pady=2)
+                var = tk.BooleanVar(value=True)
+                item_vars.append((var, item, idx))
+                ttk.Checkbutton(row_f, text=f"{item['name']}  {get_item_badge(item)}", variable=var).pack(side='left', anchor='w')
+                ttk.Button(row_f, text="Editar", width=7, command=lambda i=idx: open_item_editor(i)).pack(side='right', padx=(2, 0))
+                ttk.Button(row_f, text="X", width=3, command=lambda i=idx: remove_company_item(i)).pack(side='right')
+
+        def refresh_companies(select_name=None):
+            names = list(data_state["data"].get("companies", {}).keys())
+            cmb_comp["values"] = names
+            if select_name and select_name in names:
+                comp_var.set(select_name)
+            elif names and comp_var.get() not in names:
+                comp_var.set(names[0])
+            render_company_items()
+
+        cmb_comp.bind("<<ComboboxSelected>>", render_company_items)
+
+        def add_company():
+            new_name = simpledialog.askstring("Nova Empresa", "Digite o nome da nova empresa:", parent=self.root)
+            if not new_name or not new_name.strip():
+                return
+            new_name = new_name.strip()
+            comps = data_state["data"].setdefault("companies", {})
+            if new_name in comps:
+                messagebox.showwarning("Atenção", "Essa empresa já existe.")
+                return
+            comps[new_name] = []
+            company_programs.save_companies_data(data_state["data"])
+            refresh_companies(select_name=new_name)
+
+        def remove_company():
+            comp = comp_var.get()
+            if not comp:
+                return
+            if not messagebox.askyesno("Confirmar", f"Remover a empresa '{comp}' da lista?"):
+                return
+            data_state["data"]["companies"].pop(comp, None)
+            company_programs.save_companies_data(data_state["data"])
+            refresh_companies()
+
+        def reset_defaults():
+            if not messagebox.askyesno("Restaurar Padrões", "Isso restaurará todas as empresas e listas padrão originais. Deseja continuar?"):
+                return
+            data_state["data"] = company_programs.reset_companies_data()
+            refresh_companies()
+
+        def reload_json():
+            data_state["data"] = company_programs.load_companies_data()
+            refresh_companies()
+            messagebox.showinfo("Recarregado", "Lista recarregada do arquivo JSON.")
+
+        def remove_company_item(idx):
+            comp = comp_var.get()
+            items = data_state["data"]["companies"].get(comp, [])
+            if 0 <= idx < len(items):
+                items.pop(idx)
+                company_programs.save_companies_data(data_state["data"])
+                render_company_items()
+
+        def open_item_editor(idx=None):
+            comp = comp_var.get()
+            if not comp:
+                messagebox.showwarning("Atenção", "Selecione uma empresa primeiro.")
+                return
+            items = data_state["data"]["companies"].setdefault(comp, [])
+            existing = items[idx] if idx is not None and 0 <= idx < len(items) else None
+
+            win = tk.Toplevel(self.root)
+            win.title("Editar Programa" if existing else "Adicionar Programa")
+            win.geometry("460x360")
+            win.configure(bg=COLOR_BG)
+            win.transient(self.root)
+            win.grab_set()
+
+            frm = ttk.Frame(win, padding=15)
+            frm.pack(fill='both', expand=True)
+
+            ttk.Label(frm, text="Nome do Programa (ou selecione do catálogo):").pack(anchor='w')
+            cmb_known = ttk.Combobox(frm, values=sorted(company_programs.PROGRAM_CATALOG.keys()), width=48)
+            cmb_known.pack(fill='x', pady=(2, 8))
+            if existing:
+                cmb_known.set(existing.get("name", ""))
+
+            ttk.Label(frm, text="Tipo de Instalação:").pack(anchor='w')
+            type_var = tk.StringVar(value=existing.get("type", "online") if existing else "online")
+            cmb_type = ttk.Combobox(frm, textvariable=type_var, values=["online", "offline", "feature", "manual"], state="readonly", width=48)
+            cmb_type.pack(fill='x', pady=(2, 8))
+
+            ttk.Label(frm, text="ID Chocolatey (opcional):").pack(anchor='w')
+            ent_choco = ttk.Entry(frm)
+            ent_choco.pack(fill='x', pady=(2, 8))
+            if existing and existing.get("choco"):
+                ent_choco.insert(0, existing["choco"])
+
+            ttk.Label(frm, text="ID Winget (opcional):").pack(anchor='w')
+            ent_winget = ttk.Entry(frm)
+            ent_winget.pack(fill='x', pady=(2, 8))
+            if existing and existing.get("winget"):
+                ent_winget.insert(0, existing["winget"])
+
+            ttk.Label(frm, text="Prefixo Offline (pasta programas) ou Feature DISM:").pack(anchor='w')
+            ent_extra = ttk.Entry(frm)
+            ent_extra.pack(fill='x', pady=(2, 12))
+            if existing:
+                ent_extra.insert(0, existing.get("offline_prefix") or existing.get("feature") or "")
+
+            def on_pick_known(_e):
+                k = cmb_known.get().strip()
+                meta = company_programs.PROGRAM_CATALOG.get(k)
+                if meta:
+                    type_var.set(meta.get("type", "online"))
+                    ent_choco.delete(0, 'end')
+                    if meta.get("choco"):
+                        ent_choco.insert(0, meta["choco"])
+                    ent_winget.delete(0, 'end')
+                    if meta.get("winget"):
+                        ent_winget.insert(0, meta["winget"])
+                    ent_extra.delete(0, 'end')
+                    extra_val = meta.get("offline_prefix") or meta.get("feature") or ""
+                    if extra_val:
+                        ent_extra.insert(0, extra_val)
+
+            cmb_known.bind("<<ComboboxSelected>>", on_pick_known)
+
+            def save_item():
+                name = cmb_known.get().strip()
+                if not name:
+                    messagebox.showwarning("Atenção", "Informe o nome do programa.", parent=win)
+                    return
+                t = type_var.get()
+                new_obj = {"name": name, "type": t}
+                if ent_choco.get().strip():
+                    new_obj["choco"] = ent_choco.get().strip()
+                if ent_winget.get().strip():
+                    new_obj["winget"] = ent_winget.get().strip()
+                extra = ent_extra.get().strip()
+                if extra:
+                    if t == "feature":
+                        new_obj["feature"] = extra
+                    else:
+                        new_obj["offline_prefix"] = extra
+
+                if existing is not None:
+                    items[idx] = new_obj
+                else:
+                    items.append(new_obj)
+                company_programs.save_companies_data(data_state["data"])
+                render_company_items()
+                win.destroy()
+
+            ttk.Button(frm, text="Salvar", command=save_item).pack(side='right')
+            ttk.Button(frm, text="Cancelar", command=win.destroy).pack(side='right', padx=(0, 8))
+
+        def set_all_items(val):
+            for var, _, _ in item_vars:
+                var.set(val)
+
+        def install_choco_sync():
+            if get_choco_exe():
+                return True
+            if not check_internet():
+                write_log("ERRO: Sem conexão com a internet para instalar o Chocolatey.")
+                return False
+            write_log("Instalando Chocolatey via PowerShell...")
+            ps_cmd = (
+                "Set-ExecutionPolicy Bypass -Scope Process -Force; "
+                "[System.Net.ServicePointManager]::SecurityProtocol = [System.Net.ServicePointManager]::SecurityProtocol -bor 3072; "
+                "iex ((New-Object System.Net.WebClient).DownloadString('https://community.chocolatey.org/install.ps1'))"
+            )
+            res = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps_cmd], capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
+            return res.returncode == 0 and get_choco_exe() is not None
+
+        def run_company_install():
+            comp = comp_var.get()
+            selected = [item for var, item, _ in item_vars if var.get()]
+            if not selected:
+                messagebox.showwarning("Atenção", "Selecione pelo menos um programa da empresa.")
+                return
+
+            pref_mode = pref_var.get()
+            btn_install_comp.configure(state='disabled')
+            progress_bar['maximum'] = len(selected)
+            progress_bar['value'] = 0
+
+            def try_choco(choco_bin, pkg_id):
+                if not choco_bin or not pkg_id:
+                    return False, "Chocolatey ou ID indisponível"
+                r = subprocess.run([choco_bin, "install", pkg_id, "-y", "--no-progress"], capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
+                return (r.returncode == 0), (r.stderr or r.stdout)
+
+            def try_winget(w_bin, pkg_id):
+                if not w_bin or not pkg_id:
+                    return False, "Winget ou ID indisponível"
+                r = subprocess.run([w_bin, "install", "--id", pkg_id, "--silent", "--accept-source-agreements", "--accept-package-agreements"], capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
+                return (r.returncode == 0), (r.stderr or r.stdout)
+
+            def worker():
+                sucessos, manuais, falhas = [], [], []
+                needs_choco = any(i.get("type") == "online" and i.get("choco") for i in selected)
+                if pref_mode == "choco" and needs_choco and not get_choco_exe():
+                    install_choco_sync()
+
+                choco_bin = get_choco_exe()
+                w_bin = shutil.which("winget")
+                write_log(f"=== Iniciando instalação para empresa: {comp} ({len(selected)} itens) ===")
+
+                for idx, item in enumerate(selected, start=1):
+                    name = item["name"]
+                    t = item.get("type", "manual")
+                    self.root.after(0, lambda n=name, i=idx, tot=len(selected): lbl_action.configure(text=f"({i}/{tot}) {n}..."))
+                    write_log(f"-> Processando: {name} [{t}]")
+                    ok = False
+
+                    try:
+                        if t == "feature":
+                            feat = item.get("feature", "")
+                            res = subprocess.run(["dism", "/online", "/enable-feature", f"/featurename:{feat}", "/All", "/NoRestart"], capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
+                            ok = res.returncode in (0, 3010)
+                            if not ok:
+                                write_log(f"FALHA DISM ({feat}): {res.stderr or res.stdout}")
+                        elif t == "manual":
+                            write_log(f"AVISO MANUAL: '{name}' requer configuração/pasta específica do cliente.")
+                            manuais.append(name)
+                            self.root.after(0, lambda v=idx: progress_bar.configure(value=v))
+                            continue
+                        elif t == "offline":
+                            prefix = item.get("offline_prefix", name)
+                            exe_path = find_offline_for_company(comp, prefix)
+                            if exe_path:
+                                write_log(f"Executando instalador offline: {exe_path}")
+                                if exe_path.lower().endswith(".msi"):
+                                    res = subprocess.run(["msiexec", "/i", exe_path, "/qn"], capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
+                                else:
+                                    res = subprocess.run([exe_path, "/S"], capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
+                                ok = (res.returncode == 0)
+                            elif item.get("choco") or item.get("winget"):
+                                write_log(f"Instalador offline '{prefix}*' não encontrado em {programas_dir}; tentando fallback online...")
+                                if item.get("choco") and choco_bin:
+                                    ok, _ = try_choco(choco_bin, item.get("choco"))
+                                if not ok and item.get("winget") and w_bin:
+                                    ok, _ = try_winget(w_bin, item.get("winget"))
+                            else:
+                                write_log(f"FALHA OFFLINE: Coloque o instalador '{prefix}*' em {programas_dir}")
+                        else:
+                            choco_id = item.get("choco")
+                            winget_id = item.get("winget")
+                            if pref_mode == "choco":
+                                if choco_id and choco_bin:
+                                    ok, out = try_choco(choco_bin, choco_id)
+                                if not ok and winget_id and w_bin:
+                                    ok, out = try_winget(w_bin, winget_id)
+                            else:
+                                if winget_id and w_bin:
+                                    ok, out = try_winget(w_bin, winget_id)
+                                if not ok and choco_id:
+                                    if not choco_bin:
+                                        install_choco_sync()
+                                        choco_bin = get_choco_exe()
+                                    ok, out = try_choco(choco_bin, choco_id)
+                            if not ok:
+                                write_log(f"FALHA ({name}): Não foi possível instalar via Chocolatey/Winget.")
+                    except Exception as ex:
+                        write_log(f"EXCEÇÃO ({name}): {ex}")
+                        ok = False
+
+                    if ok:
+                        write_log(f"SUCESSO: {name}")
+                        sucessos.append(name)
+                    else:
+                        falhas.append(name)
+
+                    self.root.after(0, lambda v=idx: progress_bar.configure(value=v))
+
+                self.root.after(0, lambda: lbl_action.configure(text="Instalação da empresa concluída."))
+                self.root.after(0, lambda: btn_install_comp.configure(state='normal'))
+                summary = (
+                    f"Empresa: {comp}\n\n"
+                    f"Sucessos ({len(sucessos)}): {', '.join(sucessos) or 'Nenhum'}\n"
+                    f"Manuais/Verificar ({len(manuais)}): {', '.join(manuais) or 'Nenhum'}\n"
+                    f"Falhas ({len(falhas)}): {', '.join(falhas) or 'Nenhuma'}\n\n"
+                    f"Log: {log_file_path}"
+                )
+                self.root.after(0, lambda: messagebox.showinfo("Relatório - Programas por Empresa", summary))
+
+            threading.Thread(target=worker, daemon=True).start()
+
+        # Botões superiores
+        ttk.Button(row1, text="+ Nova Empresa", command=add_company).pack(side='left', padx=(0, 5))
+        ttk.Button(row1, text="Remover Empresa", command=remove_company).pack(side='left', padx=(0, 5))
+        ttk.Button(row1, text="Abrir JSON", command=lambda: os.startfile(company_programs.CONFIG_PATH)).pack(side='left', padx=(0, 5))
+        ttk.Button(row1, text="Recarregar JSON", command=reload_json).pack(side='left', padx=(0, 5))
+        ttk.Button(row1, text="Restaurar Padrões", command=reset_defaults).pack(side='right')
+
+        ttk.Button(row3, text="Selecionar Todos", command=lambda: set_all_items(True)).pack(side='left', padx=(0, 5))
+        ttk.Button(row3, text="Desmarcar Todos", command=lambda: set_all_items(False)).pack(side='left', padx=(0, 5))
+        ttk.Button(row3, text="+ Adicionar Programa", command=lambda: open_item_editor(None)).pack(side='left', padx=(0, 5))
+        ttk.Button(row3, text="Abrir Pasta 'programas'", command=lambda: os.startfile(programas_dir)).pack(side='left', padx=(0, 5))
+        btn_install_comp = ttk.Button(row3, text="Instalar Selecionados", command=run_company_install)
+        btn_install_comp.pack(side='right')
+
+        refresh_companies()
 
     def show_agents_tab(self):
         lbl = ttk.Label(self.content_area, text="Gerenciador de Agentes", font=('Segoe UI', 16, 'bold'))
