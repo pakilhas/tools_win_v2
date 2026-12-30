@@ -99,7 +99,7 @@ class WindowsOptimizerApp:
         self.topbar.pack_propagate(False)
         
         lbl_top_title = ttk.Label(
-            self.topbar, text="Glary Utilities Clone - Tools Win V2",
+            self.topbar, text="Tools Windows",
             font=('Segoe UI Semibold', 12)
         )
         lbl_top_title.pack(side='left', padx=15, pady=5)
