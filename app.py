@@ -228,27 +228,74 @@ class WindowsOptimizerApp:
         top_btns = ttk.Frame(top_card)
         top_btns.pack(fill='x')
 
-        # Lista de programas conforme README
+        # Lista completa de programas: (Nome, choco_id, winget_id, Categoria)
         programs_catalog = [
-            # (Nome, Metodo, Pacote/Arquivo, Categoria)
-            ("MicroSIP", "choco", "microsip", "Online (Chocolatey)"),
-            ("Google Drive", "choco", "googledrive", "Online (Chocolatey)"),
-            ("Google Chrome", "choco", "googlechrome", "Online (Chocolatey)"),
-            ("Mozilla Firefox", "choco", "firefox", "Online (Chocolatey)"),
-            ("Adobe Acrobat Reader", "choco", "adobereader", "Online (Chocolatey)"),
-            ("Java Runtime", "choco", "javaruntime", "Online (Chocolatey)"),
-            ("7-Zip", "choco", "7zip", "Online (Chocolatey)"),
-            ("VLC Media Player", "choco", "vlc", "Online (Chocolatey)"),
-            ("Notepad++", "choco", "notepadplusplus", "Online (Chocolatey)"),
-            ("Zoom", "choco", "zoom", "Online (Chocolatey)"),
-            ("WhatsApp", "choco", "whatsapp", "Online (Chocolatey)"),
-            ("Visual Studio Code", "choco", "vscode", "Online (Chocolatey)"),
-            ("Spotify", "choco", "spotify", "Online (Chocolatey)"),
-            ("Office 365 Business (Winget)", "winget", "Microsoft.Office", "Winget / ODT"),
-            ("WinRAR (Offline ou Choco)", "offline_or_choco", ("winrar", "winrar", "/S"), "Offline / Chocolatey"),
-            ("AnyDesk (Offline ou Choco)", "offline_or_choco", ("anydesk", "anydesk", "--silent"), "Offline / Chocolatey"),
-            ("Office 365 (Offline - OfficeSetup.exe)", "offline", ("OfficeSetup.exe", "/configure"), "Offline (pasta programas)"),
+            # Navegadores & Comunicação
+            ("Google Chrome", "googlechrome", "Google.Chrome", "Navegadores e Comunicação"),
+            ("Mozilla Firefox", "firefox", "Mozilla.Firefox", "Navegadores e Comunicação"),
+            ("Brave Browser", "brave", "Brave.Brave", "Navegadores e Comunicação"),
+            ("MicroSIP", "microsip", "MicroSIP.MicroSIP", "Navegadores e Comunicação"),
+            ("Zoom", "zoom", "Zoom.Zoom", "Navegadores e Comunicação"),
+            ("Microsoft Teams", "microsoft-teams", "Microsoft.Teams", "Navegadores e Comunicação"),
+            ("WhatsApp", "whatsapp", "9NKSQGP7F2NH", "Navegadores e Comunicação"),
+            ("Telegram", "telegram", "Telegram.TelegramDesktop", "Navegadores e Comunicação"),
+            ("Discord", "discord", "Discord.Discord", "Navegadores e Comunicação"),
+            # Produtividade, Office e PDF
+            ("Office 365 Business", None, "Microsoft.Office", "Produtividade, Office e PDF"),
+            ("LibreOffice", "libreoffice-fresh", "TheDocumentFoundation.LibreOffice", "Produtividade, Office e PDF"),
+            ("Adobe Acrobat Reader", "adobereader", "Adobe.Acrobat.Reader.64-bit", "Produtividade, Office e PDF"),
+            ("Foxit PDF Reader", "foxitreader", "Foxit.FoxitReader", "Produtividade, Office e PDF"),
+            ("PDF24 Creator", "pdf24", "geeksoftwareGmbH.PDF24Creator", "Produtividade, Office e PDF"),
+            ("Notepad++", "notepadplusplus", "Notepad++.Notepad++", "Produtividade, Office e PDF"),
+            # Acesso Remoto e Nuvem
+            ("AnyDesk", "anydesk", "AnyDeskSoftwareGmbH.AnyDesk", "Acesso Remoto e Nuvem"),
+            ("TeamViewer", "teamviewer", "TeamViewer.TeamViewer", "Acesso Remoto e Nuvem"),
+            ("RustDesk", "rustdesk", "RustDesk.RustDesk", "Acesso Remoto e Nuvem"),
+            ("Google Drive", "googledrive", "Google.GoogleDrive", "Acesso Remoto e Nuvem"),
+            ("Dropbox", "dropbox", "Dropbox.Dropbox", "Acesso Remoto e Nuvem"),
+            # Utilitários e Sistema
+            ("7-Zip", "7zip", "7zip.7zip", "Utilitários e Sistema"),
+            ("WinRAR", "winrar", "RARLab.WinRAR", "Utilitários e Sistema"),
+            ("Everything (Busca Rápida)", "everything", "voidtools.Everything", "Utilitários e Sistema"),
+            ("PowerToys", "powertoys", "Microsoft.PowerToys", "Utilitários e Sistema"),
+            ("TreeSize Free", "treesizefree", "JAMSoftware.TreeSize.Free", "Utilitários e Sistema"),
+            ("CrystalDiskInfo", "crystaldiskinfo", "CrystalDewWorld.CrystalDiskInfo", "Utilitários e Sistema"),
+            ("CPU-Z", "cpu-z", "CPUID.CPU-Z", "Utilitários e Sistema"),
+            ("ShareX", "sharex", "ShareX.ShareX", "Utilitários e Sistema"),
+            ("Rufus", "rufus", "Rufus.Rufus", "Utilitários e Sistema"),
+            # Mídia
+            ("VLC Media Player", "vlc", "VideoLAN.VLC", "Mídia"),
+            ("Spotify", "spotify", "Spotify.Spotify", "Mídia"),
+            # Runtimes e Desenvolvimento
+            ("Java Runtime (JRE)", "javaruntime", "Oracle.JavaRuntimeEnvironment", "Runtimes e Desenvolvimento"),
+            ("Visual C++ Redist 2015-2022", "vcredist140", "Microsoft.VCRedist.2015+.x64", "Runtimes e Desenvolvimento"),
+            (".NET Desktop Runtime 8", "dotnet-8.0-desktopruntime", "Microsoft.DotNet.DesktopRuntime.8", "Runtimes e Desenvolvimento"),
+            ("Visual Studio Code", "vscode", "Microsoft.VisualStudioCode", "Runtimes e Desenvolvimento"),
+            ("Git", "git", "Git.Git", "Runtimes e Desenvolvimento"),
+            ("Python 3", "python3", "Python.Python.3.12", "Runtimes e Desenvolvimento"),
         ]
+
+        # Programas Offline padrão (pasta programas)
+        offline_defaults = [
+            ("WinRAR (Offline)", "winrar", "/S"),
+            ("AnyDesk (Offline)", "anydesk", "--silent"),
+            ("Office 365 (Offline - OfficeSetup.exe)", "OfficeSetup", "/configure"),
+        ]
+
+        # Modo preferencial (Chocolatey ou Winget)
+        mode_frame = ttk.Frame(top_card)
+        mode_frame.pack(fill='x', pady=(6, 0))
+        ttk.Label(mode_frame, text="Método preferencial:").pack(side='left', padx=(0, 8))
+        install_mode_var = tk.StringVar(value="choco")
+        ttk.Radiobutton(mode_frame, text="Chocolatey (com fallback Winget)", variable=install_mode_var, value="choco").pack(side='left', padx=(0, 12))
+        ttk.Radiobutton(mode_frame, text="Winget (com fallback Chocolatey)", variable=install_mode_var, value="winget").pack(side='left')
+
+        # Barra de pacote personalizado
+        custom_frame = ttk.Frame(top_card)
+        custom_frame.pack(fill='x', pady=(8, 0))
+        ttk.Label(custom_frame, text="Pacote avulso (ID):").pack(side='left', padx=(0, 6))
+        ent_custom_pkg = ttk.Entry(custom_frame, width=28)
+        ent_custom_pkg.pack(side='left', padx=(0, 6))
 
         prog_vars = {}
 
@@ -269,15 +316,57 @@ class WindowsOptimizerApp:
         scrollbar.pack(side="right", fill="y")
         canvas.configure(yscrollcommand=scrollbar.set)
 
-        current_cat = None
-        for name, method, pkg, cat in programs_catalog:
-            if cat != current_cat:
-                current_cat = cat
-                ttk.Label(scrollable_frame, text=cat, font=('Segoe UI', 10, 'bold'), foreground=COLOR_ACCENT).pack(anchor='w', pady=(10, 3), padx=5)
-            var = tk.BooleanVar(value=False)
-            prog_vars[name] = (var, method, pkg)
-            cb = ttk.Checkbutton(scrollable_frame, text=name, variable=var)
-            cb.pack(anchor='w', padx=15, pady=2)
+        def _on_prog_wheel(event):
+            canvas.yview_scroll(int(-1 * (event.delta / 120)), "units")
+        canvas.bind("<Enter>", lambda e: canvas.bind_all("<MouseWheel>", _on_prog_wheel))
+        canvas.bind("<Leave>", lambda e: canvas.unbind_all("<MouseWheel>"))
+
+        def build_checklist():
+            for child in scrollable_frame.winfo_children():
+                child.destroy()
+            prog_vars.clear()
+
+            current_cat = None
+            for name, choco_id, winget_id, cat in programs_catalog:
+                if cat != current_cat:
+                    current_cat = cat
+                    ttk.Label(scrollable_frame, text=cat, font=('Segoe UI', 10, 'bold'), foreground=COLOR_ACCENT).pack(anchor='w', pady=(10, 3), padx=5)
+                var = tk.BooleanVar(value=False)
+                prog_vars[name] = (var, "online", (choco_id, winget_id))
+                ttk.Checkbutton(scrollable_frame, text=name, variable=var).pack(anchor='w', padx=15, pady=2)
+
+            # Seção Offline (pasta programas)
+            ttk.Label(scrollable_frame, text="Offline (pasta programas)", font=('Segoe UI', 10, 'bold'), foreground=COLOR_WARNING).pack(anchor='w', pady=(12, 3), padx=5)
+            seen_prefixes = set()
+            for name, prefix, silent_flag in offline_defaults:
+                seen_prefixes.add(prefix.lower())
+                found_path = find_offline_installer(prefix)
+                label_txt = f"{name} {'[Encontrado]' if found_path else '[Colocar na pasta programas]'}"
+                var = tk.BooleanVar(value=False)
+                prog_vars[name] = (var, "offline", (prefix, silent_flag, found_path))
+                ttk.Checkbutton(scrollable_frame, text=label_txt, variable=var).pack(anchor='w', padx=15, pady=2)
+
+            # Demais instaladores encontrados dinamicamente na pasta programas
+            if os.path.exists(programas_dir):
+                for fname in sorted(os.listdir(programas_dir)):
+                    if fname.lower().endswith((".exe", ".msi")):
+                        if any(fname.lower().startswith(p) for p in seen_prefixes):
+                            continue
+                        fpath = os.path.join(programas_dir, fname)
+                        disp_name = f"{fname} (Offline)"
+                        var = tk.BooleanVar(value=False)
+                        prog_vars[disp_name] = (var, "offline", (fname, "/S" if fname.lower().endswith(".exe") else "/qn", fpath))
+                        ttk.Checkbutton(scrollable_frame, text=disp_name, variable=var).pack(anchor='w', padx=15, pady=2)
+
+        def find_offline_installer(prefix):
+            if not os.path.exists(programas_dir):
+                return None
+            for fname in os.listdir(programas_dir):
+                if fname.lower().startswith(prefix.lower()) and fname.lower().endswith((".exe", ".msi")):
+                    return os.path.join(programas_dir, fname)
+            return None
+
+        build_checklist()
 
         right_frame = ttk.Frame(main_split, width=380)
         right_frame.pack(side='right', fill='both', expand=True)
@@ -355,13 +444,43 @@ class WindowsOptimizerApp:
                     self.root.after(0, lambda: messagebox.showerror("Chocolatey", "Não foi possível instalar o Chocolatey. Veja o log."))
             threading.Thread(target=worker, daemon=True).start()
 
-        def find_offline_installer(prefix):
-            if not os.path.exists(programas_dir):
-                return None
-            for fname in os.listdir(programas_dir):
-                if fname.lower().startswith(prefix.lower()) and fname.lower().endswith((".exe", ".msi")):
-                    return os.path.join(programas_dir, fname)
-            return None
+        def run_custom_pkg(method):
+            pkg_id = ent_custom_pkg.get().strip()
+            if not pkg_id:
+                messagebox.showwarning("Atenção", "Digite o ID do pacote para instalar.")
+                return
+
+            def worker():
+                self.root.after(0, lambda: lbl_prog_action.configure(text=f"Instalando {pkg_id} via {method}..."))
+                write_prog_log(f"--- Instalação avulsa ({method}): {pkg_id} ---")
+                ok = False
+                if method == "choco":
+                    choco_bin = get_choco_exe()
+                    if not choco_bin and not install_chocolatey_sync():
+                        return
+                    choco_bin = get_choco_exe()
+                    res = subprocess.run([choco_bin, "install", pkg_id, "-y", "--no-progress"], capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
+                    ok = (res.returncode == 0)
+                    if not ok:
+                        write_prog_log(f"FALHA ({pkg_id}): {res.stderr or res.stdout}")
+                else:
+                    w_bin = shutil.which("winget")
+                    if not w_bin:
+                        write_prog_log("ERRO: Winget não disponível.")
+                    else:
+                        res = subprocess.run([w_bin, "install", "--id", pkg_id, "--silent", "--accept-source-agreements", "--accept-package-agreements"], capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
+                        ok = (res.returncode == 0)
+                        if not ok:
+                            write_prog_log(f"FALHA ({pkg_id}): {res.stderr or res.stdout}")
+                write_prog_log(f"{'SUCESSO' if ok else 'FALHA'}: {pkg_id}")
+                self.root.after(0, lambda: lbl_prog_action.configure(text="Pronto."))
+                self.root.after(0, lambda: messagebox.showinfo("Resultado", f"{pkg_id}: {'Instalado com sucesso!' if ok else 'Falha na instalação (veja o log).'}"))
+
+            threading.Thread(target=worker, daemon=True).start()
+
+        ttk.Button(custom_frame, text="Instalar via Winget", command=lambda: run_custom_pkg("winget")).pack(side='left', padx=(0, 5))
+        ttk.Button(custom_frame, text="Instalar via Choco", command=lambda: run_custom_pkg("choco")).pack(side='left', padx=(0, 12))
+        ttk.Button(custom_frame, text="Atualizar Pasta Offline", command=build_checklist).pack(side='left')
 
         def run_selected_installs():
             selected = [(name, m, p) for name, (var, m, p) in prog_vars.items() if var.get()]
@@ -369,63 +488,76 @@ class WindowsOptimizerApp:
                 messagebox.showwarning("Atenção", "Selecione pelo menos um programa para instalar.")
                 return
 
+            pref_mode = install_mode_var.get()
             btn_install_sel.configure(state='disabled')
             btn_install_choco.configure(state='disabled')
             progress_bar['maximum'] = len(selected)
             progress_bar['value'] = 0
 
+            def try_choco(choco_bin, pkg_id):
+                if not choco_bin or not pkg_id:
+                    return False, "Chocolatey ou ID indisponível"
+                res = subprocess.run([choco_bin, "install", pkg_id, "-y", "--no-progress"], capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
+                return (res.returncode == 0), (res.stderr or res.stdout)
+
+            def try_winget(w_bin, pkg_id):
+                if not w_bin or not pkg_id:
+                    return False, "Winget ou ID indisponível"
+                res = subprocess.run([w_bin, "install", "--id", pkg_id, "--silent", "--accept-source-agreements", "--accept-package-agreements"], capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
+                return (res.returncode == 0), (res.stderr or res.stdout)
+
             def worker():
                 sucessos = []
                 falhas = []
-                needs_choco = any(m == "choco" or (m == "offline_or_choco" and not find_offline_installer(p[0])) for _, m, p in selected)
-                if needs_choco and not get_choco_exe():
-                    if not install_chocolatey_sync():
-                        self.root.after(0, lambda: btn_install_sel.configure(state='normal'))
-                        self.root.after(0, lambda: btn_install_choco.configure(state='normal'))
-                        self.root.after(0, lambda: messagebox.showerror("Erro", "Chocolatey é necessário e não pôde ser instalado."))
-                        return
+                has_choco_item = any(m == "online" and p[0] is not None for _, m, p in selected)
+                if pref_mode == "choco" and has_choco_item and not get_choco_exe():
+                    install_chocolatey_sync()
 
                 choco_bin = get_choco_exe()
+                w_bin = shutil.which("winget")
+
                 for idx, (name, method, pkg) in enumerate(selected, start=1):
                     self.root.after(0, lambda n=name, i=idx, t=len(selected): lbl_prog_action.configure(text=f"Instalando ({i}/{t}): {n}..."))
                     write_prog_log(f"--- Iniciando instalação: {name} ---")
                     ok = False
                     try:
-                        if method == "choco":
-                            res = subprocess.run([choco_bin, "install", pkg, "-y", "--no-progress"], capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
-                            ok = (res.returncode == 0)
-                            if not ok:
-                                write_prog_log(f"FALHA ({name}): {res.stderr or res.stdout}")
-                        elif method == "winget":
-                            w_bin = shutil.which("winget")
-                            if not w_bin:
-                                write_prog_log(f"FALHA ({name}): Winget não disponível neste sistema.")
+                        if method == "online":
+                            choco_id, winget_id = pkg
+                            if pref_mode == "choco":
+                                if choco_id and choco_bin:
+                                    ok, out = try_choco(choco_bin, choco_id)
+                                    if not ok:
+                                        write_prog_log(f"Chocolatey falhou ({choco_id}), tentando fallback Winget...")
+                                if not ok and winget_id and w_bin:
+                                    ok, out = try_winget(w_bin, winget_id)
+                                    if not ok:
+                                        write_prog_log(f"FALHA Winget ({winget_id}): {out}")
                             else:
-                                res = subprocess.run([w_bin, "install", "--id", pkg, "--silent", "--accept-source-agreements", "--accept-package-agreements"], capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
-                                ok = (res.returncode == 0)
-                                if not ok:
-                                    write_prog_log(f"FALHA ({name}): {res.stderr or res.stdout}")
+                                if winget_id and w_bin:
+                                    ok, out = try_winget(w_bin, winget_id)
+                                    if not ok:
+                                        write_prog_log(f"Winget falhou ({winget_id}), tentando fallback Chocolatey...")
+                                if not ok and choco_id:
+                                    if not choco_bin:
+                                        install_chocolatey_sync()
+                                        choco_bin = get_choco_exe()
+                                    ok, out = try_choco(choco_bin, choco_id)
+                                    if not ok:
+                                        write_prog_log(f"FALHA Choco ({choco_id}): {out}")
                         elif method == "offline":
-                            exe_path = find_offline_installer(pkg[0].replace(".exe", ""))
-                            if not exe_path:
-                                write_prog_log(f"FALHA ({name}): Arquivo {pkg[0]} não encontrado em {programas_dir}")
+                            prefix, silent_flag, found_path = pkg
+                            exe_path = found_path or find_offline_installer(prefix)
+                            if not exe_path or not os.path.exists(exe_path):
+                                write_prog_log(f"FALHA ({name}): Arquivo '{prefix}*' não encontrado em {programas_dir}")
                             else:
-                                res = subprocess.run([exe_path, pkg[1]], capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
+                                write_prog_log(f"Executando instalador offline: {exe_path}")
+                                if exe_path.lower().endswith(".msi"):
+                                    res = subprocess.run(["msiexec", "/i", exe_path, "/qn"], capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
+                                else:
+                                    res = subprocess.run([exe_path, silent_flag], capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
                                 ok = (res.returncode == 0)
                                 if not ok:
                                     write_prog_log(f"FALHA ({name}): Código {res.returncode} - {res.stderr or res.stdout}")
-                        elif method == "offline_or_choco":
-                            prefix, choco_pkg, silent_flag = pkg
-                            exe_path = find_offline_installer(prefix)
-                            if exe_path:
-                                write_prog_log(f"Usando instalador offline: {exe_path}")
-                                res = subprocess.run([exe_path, silent_flag], capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
-                                ok = (res.returncode == 0)
-                            else:
-                                res = subprocess.run([choco_bin, "install", choco_pkg, "-y", "--no-progress"], capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
-                                ok = (res.returncode == 0)
-                            if not ok:
-                                write_prog_log(f"FALHA ({name}): {res.stderr or res.stdout}")
                     except Exception as ex:
                         write_prog_log(f"EXCEÇÃO ({name}): {ex}")
                         ok = False
