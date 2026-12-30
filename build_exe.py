@@ -5,18 +5,26 @@ import sys
 def main():
     print("=== Iniciando Processo de Compilacao do Executavel (Tools Win V2) ===")
     
-    # 1. Verificar se o PyInstaller esta instalado, se nao, instalar
-    try:
-        import PyInstaller
-        print("[*] PyInstaller ja esta instalado.")
-    except ImportError:
-        print("[!] PyInstaller nao encontrado. Instalando via pip...")
+    # 1. Verificar se todas as dependencias necessarias estao instaladas
+    required_packages = [
+        ("PyInstaller", "pyinstaller"),
+        ("psutil", "psutil"),
+        ("PIL", "pillow"),
+        ("requests", "requests"),
+        ("sv_ttk", "sv-ttk"),
+    ]
+    for import_name, pip_name in required_packages:
         try:
-            subprocess.run([sys.executable, "-m", "pip", "install", "pyinstaller"], check=True)
-            print("[+] PyInstaller instalado com sucesso!")
-        except Exception as e:
-            print(f"[-] Erro ao instalar PyInstaller: {e}")
-            sys.exit(1)
+            __import__(import_name)
+            print(f"[*] {pip_name} ja esta instalado.")
+        except ImportError:
+            print(f"[!] {pip_name} nao encontrado. Instalando via pip...")
+            try:
+                subprocess.run([sys.executable, "-m", "pip", "install", pip_name], check=True)
+                print(f"[+] {pip_name} instalado com sucesso!")
+            except Exception as e:
+                print(f"[-] Erro ao instalar {pip_name}: {e}")
+                sys.exit(1)
 
     # 2. Converter favicon.png para favicon.ico usando Pillow
     logo_ico_exists = False
@@ -53,6 +61,8 @@ def main():
         "--hidden-import=psutil",
         "--hidden-import=PIL",
         "--hidden-import=requests",
+        "--hidden-import=sv_ttk",
+        "--collect-all=sv_ttk",
         "--name=Tools Win V2",
         "app.py"
     ]

@@ -1,12 +1,19 @@
 # -*- mode: python ; coding: utf-8 -*-
+from PyInstaller.utils.hooks import collect_all
+
+datas = [('logo.png', '.'), ('favicon.png', '.'), ('clear_site/clear_skychart.py', 'clear_site'), ('sistema_inventario/Instalador_Agente_Monitor/agente_monitor.exe', '.'), ('sistema_inventario/Instalador_Agente_Monitor/winsw.exe', '.')]
+binaries = []
+hiddenimports = ['psutil', 'PIL', 'requests', 'sv_ttk']
+tmp_ret = collect_all('sv_ttk')
+datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
 
 
 a = Analysis(
     ['app.py'],
     pathex=[],
-    binaries=[],
-    datas=[('logo.png', '.'), ('favicon.png', '.'), ('clear_site/clear_skychart.py', 'clear_site'), ('sistema_inventario/Instalador_Agente_Monitor/agente_monitor.exe', '.'), ('sistema_inventario/Instalador_Agente_Monitor/winsw.exe', '.')],
-    hiddenimports=['psutil', 'PIL', 'requests'],
+    binaries=binaries,
+    datas=datas,
+    hiddenimports=hiddenimports,
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
