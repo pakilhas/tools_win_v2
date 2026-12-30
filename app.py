@@ -1083,6 +1083,10 @@ class WindowsOptimizerApp:
             if is_inventory:
                 import shutil
                 import time
+                import socket
+                import requests
+                API_URL = "http://31.97.251.77:8090"
+                AGENT_API_KEY = "kisjanbrh1245ta568ha1"
                 config_path = r"C:\ProgramData\ToolsWin\inventory_config.json"
                 saved_config = {}
                 if os.path.exists(config_path):
@@ -1092,16 +1096,140 @@ class WindowsOptimizerApp:
                     except:
                         pass
 
+                banner_lbl = tk.Label(
+                    card,
+                    text="🔍 Consultando servidor VPS para identificar esta máquina...",
+                    bg="#1e293b", fg="#93c5fd", font=('Segoe UI', 9, 'bold'),
+                    anchor='w', padx=10, pady=6
+                )
+                banner_lbl.pack(fill='x', pady=(0, 8))
+
+                lbl_ident = ttk.Label(card, text="Coletando identificadores locais...", font=('Segoe UI', 8))
+                lbl_ident.pack(anchor='w', pady=(0, 6))
+
                 conf_frame = ttk.Frame(card)
                 conf_frame.pack(fill='x', pady=5)
                 
-                ttk.Label(conf_frame, text="ID da Empresa:").grid(row=0, column=0, sticky='w')
-                ent_id = ttk.Entry(conf_frame, width=12)
-                ent_id.grid(row=0, column=1, padx=5)
-                ent_id.insert(0, str(saved_config.get("EMPRESA_ID", "4")))
+                ttk.Label(conf_frame, text="Empresa:").grid(row=0, column=0, sticky='w')
+                empresa_var = tk.StringVar(value=str(saved_config.get("EMPRESA_ID", "4")))
+                cmb_empresa = ttk.Combobox(conf_frame, textvariable=empresa_var, width=38)
+                cmb_empresa.grid(row=0, column=1, padx=5, sticky='w')
 
                 lbl_rmm_status = ttk.Label(card, text="", foreground=COLOR_SUCCESS)
                 lbl_rmm_status.pack(anchor='w', pady=(4, 0))
+
+                vps_state = {
+                    "found": False,
+                    "server_uuid": "",
+                    "local_uuid": "",
+                    "empresas": [],
+                }
+
+                def get_local_machine_identifiers():
+                    uuid_path = r"C:\ProgramData\AgenteMonitor\.machine_uuid"
+                    local_uuid = ""
+                    if os.path.exists(uuid_path):
+                        try:
+                            with open(uuid_path, "r", encoding="utf-8") as uf:
+                                local_uuid = uf.read().strip()
+                        except Exception:
+                            pass
+                    modelo = socket.gethostname()
+                    serial = ""
+                    try:
+                        res_s = subprocess.run(
+                            ["powershell", "-NoProfile", "-Command", "Get-CimInstance Win32_BIOS | Select-Object -ExpandProperty SerialNumber"],
+                            capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW, timeout=8
+                        )
+                        serial = res_s.stdout.strip()
+                    except Exception:
+                        pass
+                    return local_uuid, modelo, serial
+
+                def _apply_vps_data(empresas, check_data, local_uuid, modelo, serial, err_msg=None):
+                    if not banner_lbl.winfo_exists():
+                        return
+                    lbl_ident.configure(text=f"Hostname: {modelo}  |  Serial: {serial or 'N/A'}  |  UUID local: {local_uuid or 'Nenhum'}")
+
+                    if empresas:
+                        vps_state["empresas"] = empresas
+                        display_vals = [f"{e.get('id')} - {e.get('nome')}" for e in empresas]
+                        cmb_empresa["values"] = display_vals
+
+                    if err_msg:
+                        banner_lbl.configure(text=f"⚠️ Não foi possível consultar a VPS ({err_msg}). Informe o ID manualmente.", bg="#451a03", fg="#fcd34d")
+                        return
+
+                    found = False
+                    emp_id_found = None
+                    emp_nome_found = ""
+                    server_uuid = ""
+
+                    if isinstance(check_data, dict):
+                        found = bool(check_data.get("encontrada") or check_data.get("found") or check_data.get("exists") or check_data.get("cadastrada"))
+                        maq = check_data.get("maquina") if isinstance(check_data.get("maquina"), dict) else check_data
+                        if not found and (maq.get("id") or maq.get("agente_uuid")):
+                            found = True
+                        emp_id_found = maq.get("empresa_id") or check_data.get("empresa_id")
+                        emp_nome_found = maq.get("empresa_nome") or check_data.get("empresa_nome") or ""
+                        server_uuid = (maq.get("agente_uuid") or check_data.get("agente_uuid") or maq.get("uuid") or "").strip()
+
+                    vps_state["found"] = found
+                    vps_state["server_uuid"] = server_uuid
+                    vps_state["local_uuid"] = local_uuid
+
+                    if found:
+                        if not emp_nome_found and emp_id_found is not None:
+                            for e in empresas:
+                                if str(e.get("id")) == str(emp_id_found):
+                                    emp_nome_found = e.get("nome", "")
+                                    break
+                        banner_lbl.configure(
+                            text=f"✔ Máquina encontrada — Empresa atual: {emp_nome_found or 'ID ' + str(emp_id_found)} (ID: {emp_id_found})",
+                            bg="#14532d", fg="#86efac"
+                        )
+                        if emp_id_found is not None:
+                            matched = next((f"{e.get('id')} - {e.get('nome')}" for e in empresas if str(e.get("id")) == str(emp_id_found)), str(emp_id_found))
+                            empresa_var.set(matched)
+                    else:
+                        banner_lbl.configure(
+                            text="✖ Máquina nova — ainda não cadastrada no inventário.",
+                            bg="#7f1d1d", fg="#fca5a5"
+                        )
+                        saved_id = str(saved_config.get("EMPRESA_ID", "4"))
+                        matched = next((f"{e.get('id')} - {e.get('nome')}" for e in empresas if str(e.get("id")) == saved_id), saved_id)
+                        empresa_var.set(matched)
+
+                def _fetch_vps_data():
+                    local_uuid, modelo, serial = get_local_machine_identifiers()
+                    headers = {"x-agent-token": AGENT_API_KEY}
+                    empresas = []
+                    check_data = {}
+                    err_msg = None
+                    try:
+                        r_emp = requests.get(f"{API_URL}/api/agente/empresas", headers=headers, timeout=8)
+                        if r_emp.status_code == 200:
+                            emp_json = r_emp.json()
+                            empresas = emp_json if isinstance(emp_json, list) else emp_json.get("empresas", [])
+
+                        r_chk = requests.get(
+                            f"{API_URL}/api/agente/verificar-maquina",
+                            headers=headers,
+                            params={"agente_uuid": local_uuid, "serial": serial, "modelo": modelo},
+                            timeout=8
+                        )
+                        if r_chk.status_code == 200:
+                            check_data = r_chk.json()
+                        elif r_chk.status_code == 404:
+                            check_data = {"encontrada": False}
+                        else:
+                            err_msg = f"HTTP {r_chk.status_code}"
+                    except Exception as ex:
+                        err_msg = str(ex)
+
+                    self.root.after(0, lambda: _apply_vps_data(empresas, check_data, local_uuid, modelo, serial, err_msg))
+
+                threading.Thread(target=_fetch_vps_data, daemon=True).start()
 
                 def find_bundled_or_local(filename):
                     candidates = [
@@ -1115,10 +1243,26 @@ class WindowsOptimizerApp:
                     return None
 
                 def run_rmm_action(mode):
-                    empresa_id = ent_id.get().strip()
+                    raw_emp = empresa_var.get().strip()
+                    empresa_id = raw_emp.split(" - ", 1)[0].strip() if " - " in raw_emp else raw_emp
                     if mode != "uninstall" and not empresa_id.isdigit():
-                        messagebox.showerror("Atenção", "Por favor, digite o ID da Empresa (apenas números) antes de prosseguir.")
+                        messagebox.showerror("Atenção", "Por favor, selecione ou digite o ID da Empresa (apenas números) antes de prosseguir.")
                         return
+
+                    uuid_action = (None, None)
+                    if mode != "uninstall" and vps_state["found"] and vps_state["server_uuid"] and vps_state["server_uuid"] != vps_state["local_uuid"]:
+                        resp = messagebox.askyesnocancel(
+                            "Máquina encontrada no servidor",
+                            f"Esta máquina foi encontrada no banco por Serial/Hostname com UUID diferente do local:\n\n"
+                            f"UUID Servidor: {vps_state['server_uuid']}\n"
+                            f"UUID Local: {vps_state['local_uuid'] or 'Nenhum'}\n\n"
+                            "Deseja VINCULAR ao registro existente?\n"
+                            "• Sim = Vincular (grava o .machine_uuid do servidor)\n"
+                            "• Não = Cadastrar como máquina nova (remove .machine_uuid antigo)"
+                        )
+                        if resp is None:
+                            return
+                        uuid_action = ("write", vps_state["server_uuid"]) if resp else ("remove", None)
 
                     def worker():
                         install_dir = r"C:\ProgramData\AgenteMonitor"
@@ -1160,19 +1304,29 @@ class WindowsOptimizerApp:
                             os.makedirs(install_dir, exist_ok=True)
                             os.makedirs(os.path.dirname(config_path), exist_ok=True)
 
+                            uuid_file = os.path.join(install_dir, ".machine_uuid")
+                            if uuid_action[0] == "write" and uuid_action[1]:
+                                with open(uuid_file, "w", encoding="utf-8") as uf:
+                                    uf.write(uuid_action[1])
+                            elif uuid_action[0] == "remove" and os.path.exists(uuid_file):
+                                try:
+                                    os.remove(uuid_file)
+                                except Exception:
+                                    pass
+
                             with open(config_path, "w", encoding="utf-8") as f:
                                 json.dump({
-                                    "API_URL": "http://31.97.251.77:8090",
+                                    "API_URL": API_URL,
                                     "EMPRESA_ID": empresa_id,
-                                    "AGENT_API_KEY": "kisjanbrh1245ta568ha1"
+                                    "AGENT_API_KEY": AGENT_API_KEY
                                 }, f)
 
                             run_once_val = "True" if mode == "inventory" else "False"
                             config_content = (
                                 "# Configuração RMM\n"
-                                "API_URL=http://31.97.251.77:8090\n"
+                                f"API_URL={API_URL}\n"
                                 f"EMPRESA_ID={empresa_id}\n"
-                                "AGENT_API_KEY=kisjanbrh1245ta568ha1\n"
+                                f"AGENT_API_KEY={AGENT_API_KEY}\n"
                                 f"RUN_ONCE={run_once_val}\n"
                             )
                             with open(os.path.join(install_dir, "config.env"), "w", encoding="utf-8") as f:

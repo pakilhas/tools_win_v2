@@ -22,11 +22,12 @@ if getattr(sys, 'frozen', False):
 else:
     base_dir = os.path.dirname(os.path.abspath(__file__))
 
-logging.basicConfig(filename=os.path.join(base_dir, 'inventory_debug.log'), level=logging.DEBUG, 
+os.makedirs(r"C:\ProgramData\AgenteMonitor", exist_ok=True)
+logging.basicConfig(filename=r"C:\ProgramData\AgenteMonitor\agente_monitor_debug.log", level=logging.DEBUG, 
                     format='%(asctime)s - %(levelname)s - %(message)s')
 
 LATEST_CHROME_TABS = []
-UUID_FILE = os.path.join(base_dir, ".machine_uuid")
+UUID_FILE = r"C:\ProgramData\AgenteMonitor\.machine_uuid"
 
 class LocalAgentHandler(BaseHTTPRequestHandler):
     def do_POST(self):
@@ -123,6 +124,24 @@ def get_system_info():
         except:
             pass
 
+    anydesk_id = ""
+    if platform.system() == "Windows":
+        for ad_path in (
+            r"C:\ProgramData\AnyDesk\system.conf",
+            os.path.join(os.environ.get("APPDATA", ""), "AnyDesk", "system.conf"),
+        ):
+            if os.path.exists(ad_path):
+                try:
+                    with open(ad_path, "r", encoding="utf-8", errors="ignore") as f:
+                        for line in f:
+                            if line.startswith("ad.anynet.id="):
+                                anydesk_id = line.split("=", 1)[1].strip()
+                                break
+                    if anydesk_id:
+                        break
+                except Exception:
+                    pass
+
     return {
         "tipo": "Desktop/Notebook",
         "fabricante": fabricante, 
@@ -134,7 +153,8 @@ def get_system_info():
         "disco_total": f"{disk_total_gb} GB",
         "placa_rede": "Padrão",
         "mac_address": mac_address,
-        "ip_address": ip_address
+        "ip_address": ip_address,
+        "anydesk": anydesk_id
     }
 
 def get_open_processes():
