@@ -55,6 +55,8 @@ def main():
         "--onefile",
         "--noconsole",
         "--uac-admin",
+        "--noupx",
+        "--version-file=version_info.txt",
         "--add-data=logo.png;.",
         "--add-data=favicon.png;.",
         "--add-data=clear_site\\clear_skychart.py;clear_site",
