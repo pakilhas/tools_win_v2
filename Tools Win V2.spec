@@ -5,7 +5,7 @@ a = Analysis(
     ['app.py'],
     pathex=[],
     binaries=[],
-    datas=[('logo.png', '.'), ('favicon.png', '.')],
+    datas=[('logo.png', '.'), ('favicon.png', '.'), ('clear_site/clear_skychart.py', 'clear_site'), ('sistema_inventario/Instalador_Agente_Monitor/agente_monitor.exe', '.'), ('sistema_inventario/Instalador_Agente_Monitor/winsw.exe', '.')],
     hiddenimports=['psutil', 'PIL', 'requests'],
     hookspath=[],
     hooksconfig={},

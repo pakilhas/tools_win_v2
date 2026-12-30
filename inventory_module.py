@@ -1,30 +1,80 @@
 import os
+import sys
+import time
+import uuid
 import platform
 import socket
 import psutil
 import requests
-import uuid
 import subprocess
 import threading
-import time
+import json
+from http.server import BaseHTTPRequestHandler, HTTPServer
+import logging
+
+if sys.stdout is None:
+    sys.stdout = open(os.devnull, "w")
+if sys.stderr is None:
+    sys.stderr = open(os.devnull, "w")
+
+if getattr(sys, 'frozen', False):
+    base_dir = os.path.dirname(sys.executable)
+else:
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+
+logging.basicConfig(filename=os.path.join(base_dir, 'inventory_debug.log'), level=logging.DEBUG, 
+                    format='%(asctime)s - %(levelname)s - %(message)s')
+
+LATEST_CHROME_TABS = []
+UUID_FILE = os.path.join(base_dir, ".machine_uuid")
+
+class LocalAgentHandler(BaseHTTPRequestHandler):
+    def do_POST(self):
+        global LATEST_CHROME_TABS
+        if self.path == '/update-tabs':
+            try:
+                content_length = int(self.headers['Content-Length'])
+                post_data = self.rfile.read(content_length)
+                tabs = json.loads(post_data.decode('utf-8'))
+                if isinstance(tabs, list):
+                    LATEST_CHROME_TABS = tabs
+                self.send_response(200)
+                self.send_header('Content-type', 'application/json')
+                self.end_headers()
+                self.wfile.write(b'{"status":"ok"}')
+            except Exception as e:
+                self.send_response(500)
+                self.end_headers()
+        else:
+            self.send_response(404)
+            self.end_headers()
+
+    def log_message(self, format, *args):
+        pass
+
+def run_local_server():
+    server_address = ('127.0.0.1', 9090)
+    try:
+        httpd = HTTPServer(server_address, LocalAgentHandler)
+        logging.info("Servidor local HTTP rodando na porta 9090 (Aguardando Chrome)...")
+        httpd.serve_forever()
+    except Exception as e:
+        logging.error(f"Não foi possível iniciar o servidor local na porta 9090: {e}")
 
 def get_or_create_uuid():
-    uuid_file = ".machine_uuid"
-    if os.path.exists(uuid_file):
-        with open(uuid_file, 'r') as f:
+    if os.path.exists(UUID_FILE):
+        with open(UUID_FILE, 'r') as f:
             return f.read().strip()
     else:
         new_uuid = str(uuid.uuid4())
-        with open(uuid_file, 'w') as f:
+        with open(UUID_FILE, 'w') as f:
             f.write(new_uuid)
         return new_uuid
 
 def get_system_info():
     os_info = f"{platform.system()} {platform.release()}"
-    
     mem = psutil.virtual_memory()
     mem_total_gb = round(mem.total / (1024**3), 2)
-    
     try:
         disk_path = '/' if platform.system() != 'Windows' else 'C:\\\\'
         disk = psutil.disk_usage(disk_path)
@@ -44,49 +94,33 @@ def get_system_info():
                 cpu_out = ""
         except Exception:
             pass
-            
         if not cpu_out:
             try:
-                wmic_out = subprocess.check_output(
-                    'wmic cpu get name', shell=True, stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL
-                ).decode().strip()
+                wmic_out = subprocess.check_output('wmic cpu get name', shell=True, stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL).decode().strip()
                 if "Name" in wmic_out:
-                    cpu_out = wmic_out.split('\\n')[1].strip()
+                    cpu_out = wmic_out.split(chr(10))[1].strip()
             except Exception:
                 pass
-                
         if cpu_out:
             cpu_out = " ".join(cpu_out.split())
             cpu_info = f"{cpu_out} - {psutil.cpu_count(logical=False)} Cores"
 
     ip_address = socket.gethostbyname(socket.gethostname())
     mac_address = "Desconhecido"
-    
     for interface, snics in psutil.net_if_addrs().items():
         for snic in snics:
-            if snic.family == psutil.AF_LINK:
-                if snic.address and snic.address != '00:00:00:00:00:00':
-                    mac_address = snic.address
-                    break
+            if snic.family == psutil.AF_LINK and snic.address and snic.address != '00:00:00:00:00:00':
+                mac_address = snic.address
+                break
 
-    fabricante = "Desconhecido"
-    serial = "Desconhecido"
+    fabricante, serial = "Desconhecido", "Desconhecido"
     if platform.system() == "Windows":
         try:
-            serial_out = subprocess.check_output(
-                'powershell -Command "Get-CimInstance Win32_BIOS | Select-Object -ExpandProperty SerialNumber"', 
-                shell=True, stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL
-            ).decode().strip()
-            if serial_out:
-                serial = serial_out
-                
-            vendor_out = subprocess.check_output(
-                'powershell -Command "Get-CimInstance Win32_ComputerSystem | Select-Object -ExpandProperty Manufacturer"', 
-                shell=True, stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL
-            ).decode().strip()
-            if vendor_out:
-                fabricante = vendor_out
-        except Exception:
+            serial_out = subprocess.check_output('powershell -Command "Get-CimInstance Win32_BIOS | Select-Object -ExpandProperty SerialNumber"', shell=True, stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL).decode().strip()
+            if serial_out: serial = serial_out
+            vendor_out = subprocess.check_output('powershell -Command "Get-CimInstance Win32_ComputerSystem | Select-Object -ExpandProperty Manufacturer"', shell=True, stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL).decode().strip()
+            if vendor_out: fabricante = vendor_out
+        except:
             pass
 
     return {
@@ -120,16 +154,20 @@ def get_open_processes():
             pass
     return processos
 
-def send_heartbeat(api_url, api_key, empresa_id):
+def send_heartbeat(api_url, api_key, empresa_id, is_monitor=True):
     agente_uuid = get_or_create_uuid()
     info = get_system_info()
     processos = get_open_processes()
     
+    global LATEST_CHROME_TABS
+    if LATEST_CHROME_TABS:
+        processos.extend(LATEST_CHROME_TABS)
+        
     payload = {
         "agente_uuid": agente_uuid,
         "empresa_id": int(empresa_id),
         "dados_adicionais": {
-            "is_monitor": True,
+            "is_monitor": is_monitor,
             "processos": processos
         },
         **info
@@ -141,6 +179,29 @@ def send_heartbeat(api_url, api_key, empresa_id):
     }
 
     url = f"{api_url}/api/agente/heartbeat"
-    response = requests.post(url, json=payload, headers=headers, timeout=10)
+    response = requests.post(url, json=payload, headers=headers, timeout=15)
     response.raise_for_status()
     return response.json()
+
+def start_monitor(api_url, api_key, empresa_id, run_once=False):
+    logging.info(f"Iniciando módulo de inventário (run_once={run_once})...")
+    if not run_once:
+        server_thread = threading.Thread(target=run_local_server, daemon=True)
+        server_thread.start()
+        time.sleep(2)
+    
+    if run_once:
+        try:
+            send_heartbeat(api_url, api_key, empresa_id, is_monitor=False)
+            logging.info("Heartbeat único (inventário) enviado.")
+        except Exception as e:
+            logging.error(f"Erro no envio único: {e}")
+        return
+
+    while True:
+        try:
+            send_heartbeat(api_url, api_key, empresa_id, is_monitor=True)
+            logging.info("Heartbeat enviado.")
+        except Exception as e:
+            logging.error(f"Erro: {e}")
+        time.sleep(300) # 5 minutos

@@ -56,6 +56,12 @@ def main():
         "--name=Tools Win V2",
         "app.py"
     ]
+
+    rmm_dir = os.path.join("sistema_inventario", "Instalador_Agente_Monitor")
+    for bin_name in ("agente_monitor.exe", "winsw.exe"):
+        bin_path = os.path.join(rmm_dir, bin_name)
+        if os.path.exists(bin_path):
+            command.insert(-1, f"--add-data={bin_path};.")
     
     # Se o arquivo .ico foi gerado com sucesso, adiciona ao comando do PyInstaller
     if logo_ico_exists and os.path.exists("favicon.ico"):

@@ -152,6 +152,7 @@ class WindowsOptimizerApp:
             ("debloat", "Privacidade e Segurança", self.show_debloat_tab),
             
             ("system", "Ferramentas do Sistema", self.show_network_tab),
+            ("programs", "Programas (Choco)", self.show_programs_tab),
             ("agents", "Agentes", self.show_agents_tab),
         ]
 
@@ -185,6 +186,274 @@ class WindowsOptimizerApp:
 
 
     
+    def show_programs_tab(self):
+        import shutil
+        import urllib.request
+        import datetime
+
+        lbl = ttk.Label(self.content_area, text="Gerenciador de Instalação de Programas", font=('Segoe UI', 16, 'bold'))
+        lbl.pack(anchor='w', pady=(0, 10))
+
+        base_app_dir = os.path.dirname(sys.executable) if getattr(sys, 'frozen', False) else os.path.dirname(os.path.abspath(__file__))
+        programas_dir = os.path.join(base_app_dir, "programas")
+        os.makedirs(programas_dir, exist_ok=True)
+        log_file_path = r"C:\ProgramData\ToolsWin\instalador.log"
+
+        def get_choco_exe():
+            choco_path = shutil.which("choco")
+            if choco_path and os.path.exists(choco_path):
+                return choco_path
+            default_choco = r"C:\ProgramData\chocolatey\bin\choco.exe"
+            if os.path.exists(default_choco):
+                return default_choco
+            return None
+
+        def check_internet():
+            try:
+                urllib.request.urlopen("https://community.chocolatey.org", timeout=5)
+                return True
+            except Exception:
+                return False
+
+        # Barra de status e ações rápidas
+        top_card = ttk.Frame(self.content_area, style='Card.TFrame', padding=12)
+        top_card.pack(fill='x', pady=(0, 10))
+
+        choco_exe = get_choco_exe()
+        winget_exe = shutil.which("winget")
+        status_str = f"Chocolatey: {'✅ Instalado' if choco_exe else '❌ Não instalado'}   |   Winget: {'✅ Disponível' if winget_exe else '⚠️ Não encontrado'}"
+        lbl_pkg_status = ttk.Label(top_card, text=status_str, font=('Segoe UI', 10, 'bold'))
+        lbl_pkg_status.pack(anchor='w', pady=(0, 8))
+
+        top_btns = ttk.Frame(top_card)
+        top_btns.pack(fill='x')
+
+        # Lista de programas conforme README
+        programs_catalog = [
+            # (Nome, Metodo, Pacote/Arquivo, Categoria)
+            ("MicroSIP", "choco", "microsip", "Online (Chocolatey)"),
+            ("Google Drive", "choco", "googledrive", "Online (Chocolatey)"),
+            ("Google Chrome", "choco", "googlechrome", "Online (Chocolatey)"),
+            ("Mozilla Firefox", "choco", "firefox", "Online (Chocolatey)"),
+            ("Adobe Acrobat Reader", "choco", "adobereader", "Online (Chocolatey)"),
+            ("Java Runtime", "choco", "javaruntime", "Online (Chocolatey)"),
+            ("7-Zip", "choco", "7zip", "Online (Chocolatey)"),
+            ("VLC Media Player", "choco", "vlc", "Online (Chocolatey)"),
+            ("Notepad++", "choco", "notepadplusplus", "Online (Chocolatey)"),
+            ("Zoom", "choco", "zoom", "Online (Chocolatey)"),
+            ("WhatsApp", "choco", "whatsapp", "Online (Chocolatey)"),
+            ("Visual Studio Code", "choco", "vscode", "Online (Chocolatey)"),
+            ("Spotify", "choco", "spotify", "Online (Chocolatey)"),
+            ("Office 365 Business (Winget)", "winget", "Microsoft.Office", "Winget / ODT"),
+            ("WinRAR (Offline ou Choco)", "offline_or_choco", ("winrar", "winrar", "/S"), "Offline / Chocolatey"),
+            ("AnyDesk (Offline ou Choco)", "offline_or_choco", ("anydesk", "anydesk", "--silent"), "Offline / Chocolatey"),
+            ("Office 365 (Offline - OfficeSetup.exe)", "offline", ("OfficeSetup.exe", "/configure"), "Offline (pasta programas)"),
+        ]
+
+        prog_vars = {}
+
+        # Container dividido: esquerda checklist, direita log
+        main_split = ttk.Frame(self.content_area)
+        main_split.pack(fill='both', expand=True)
+
+        left_frame = ttk.Frame(main_split)
+        left_frame.pack(side='left', fill='both', expand=True, padx=(0, 10))
+
+        canvas = tk.Canvas(left_frame, bg=COLOR_BG, highlightthickness=0)
+        scrollbar = ttk.Scrollbar(left_frame, orient="vertical", command=canvas.yview)
+        scrollable_frame = ttk.Frame(canvas, style='TFrame')
+        scrollable_frame.bind("<Configure>", lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
+        canvas_window = canvas.create_window((0, 0), window=scrollable_frame, anchor="nw")
+        canvas.bind("<Configure>", lambda e: canvas.itemconfig(canvas_window, width=e.width))
+        canvas.pack(side="left", fill="both", expand=True)
+        scrollbar.pack(side="right", fill="y")
+        canvas.configure(yscrollcommand=scrollbar.set)
+
+        current_cat = None
+        for name, method, pkg, cat in programs_catalog:
+            if cat != current_cat:
+                current_cat = cat
+                ttk.Label(scrollable_frame, text=cat, font=('Segoe UI', 10, 'bold'), foreground=COLOR_ACCENT).pack(anchor='w', pady=(10, 3), padx=5)
+            var = tk.BooleanVar(value=False)
+            prog_vars[name] = (var, method, pkg)
+            cb = ttk.Checkbutton(scrollable_frame, text=name, variable=var)
+            cb.pack(anchor='w', padx=15, pady=2)
+
+        right_frame = ttk.Frame(main_split, width=380)
+        right_frame.pack(side='right', fill='both', expand=True)
+
+        lbl_prog_action = ttk.Label(right_frame, text="Pronto para instalar.", font=('Segoe UI', 9))
+        lbl_prog_action.pack(anchor='w', pady=(0, 4))
+
+        progress_bar = ttk.Progressbar(right_frame, mode='determinate')
+        progress_bar.pack(fill='x', pady=(0, 8))
+
+        txt_log = tk.Text(right_frame, bg="#141418", fg="#e0e0e0", font=('Consolas', 9), wrap='word', state='disabled')
+        txt_log.pack(fill='both', expand=True)
+
+        def write_prog_log(msg):
+            ts = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            line = f"[{ts}] {msg}\n"
+            try:
+                with open(log_file_path, "a", encoding="utf-8") as lf:
+                    lf.write(line)
+            except Exception:
+                pass
+            def _append():
+                txt_log.configure(state='normal')
+                txt_log.insert('end', line)
+                txt_log.see('end')
+                txt_log.configure(state='disabled')
+            self.root.after(0, _append)
+
+        def refresh_status():
+            c_ok = get_choco_exe() is not None
+            w_ok = shutil.which("winget") is not None
+            s = f"Chocolatey: {'✅ Instalado' if c_ok else '❌ Não instalado'}   |   Winget: {'✅ Disponível' if w_ok else '⚠️ Não encontrado'}"
+            self.root.after(0, lambda: lbl_pkg_status.configure(text=s))
+
+        def install_chocolatey_sync():
+            if get_choco_exe():
+                write_prog_log("Chocolatey já está instalado.")
+                return True
+            if not check_internet():
+                write_prog_log("ERRO: Sem conexão com a internet para baixar o Chocolatey.")
+                return False
+            self.root.after(0, lambda: lbl_prog_action.configure(text="Instalando Chocolatey..."))
+            write_prog_log("Instalando Chocolatey via PowerShell...")
+            ps_cmd = (
+                "Set-ExecutionPolicy Bypass -Scope Process -Force; "
+                "[System.Net.ServicePointManager]::SecurityProtocol = [System.Net.ServicePointManager]::SecurityProtocol -bor 3072; "
+                "iex ((New-Object System.Net.WebClient).DownloadString('https://community.chocolatey.org/install.ps1'))"
+            )
+            res = subprocess.run(
+                ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps_cmd],
+                capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW
+            )
+            if res.returncode == 0 and get_choco_exe():
+                write_prog_log("Chocolatey instalado com sucesso!")
+                refresh_status()
+                return True
+            write_prog_log(f"Falha ao instalar Chocolatey: {res.stderr or res.stdout}")
+            return False
+
+        def set_all(val):
+            for var, _, _ in prog_vars.values():
+                var.set(val)
+
+        def run_install_choco_only():
+            btn_install_sel.configure(state='disabled')
+            btn_install_choco.configure(state='disabled')
+            def worker():
+                ok = install_chocolatey_sync()
+                self.root.after(0, lambda: btn_install_sel.configure(state='normal'))
+                self.root.after(0, lambda: btn_install_choco.configure(state='normal'))
+                self.root.after(0, lambda: lbl_prog_action.configure(text="Pronto."))
+                if ok:
+                    self.root.after(0, lambda: messagebox.showinfo("Chocolatey", "Chocolatey verificado/instalado com sucesso!"))
+                else:
+                    self.root.after(0, lambda: messagebox.showerror("Chocolatey", "Não foi possível instalar o Chocolatey. Veja o log."))
+            threading.Thread(target=worker, daemon=True).start()
+
+        def find_offline_installer(prefix):
+            if not os.path.exists(programas_dir):
+                return None
+            for fname in os.listdir(programas_dir):
+                if fname.lower().startswith(prefix.lower()) and fname.lower().endswith((".exe", ".msi")):
+                    return os.path.join(programas_dir, fname)
+            return None
+
+        def run_selected_installs():
+            selected = [(name, m, p) for name, (var, m, p) in prog_vars.items() if var.get()]
+            if not selected:
+                messagebox.showwarning("Atenção", "Selecione pelo menos um programa para instalar.")
+                return
+
+            btn_install_sel.configure(state='disabled')
+            btn_install_choco.configure(state='disabled')
+            progress_bar['maximum'] = len(selected)
+            progress_bar['value'] = 0
+
+            def worker():
+                sucessos = []
+                falhas = []
+                needs_choco = any(m == "choco" or (m == "offline_or_choco" and not find_offline_installer(p[0])) for _, m, p in selected)
+                if needs_choco and not get_choco_exe():
+                    if not install_chocolatey_sync():
+                        self.root.after(0, lambda: btn_install_sel.configure(state='normal'))
+                        self.root.after(0, lambda: btn_install_choco.configure(state='normal'))
+                        self.root.after(0, lambda: messagebox.showerror("Erro", "Chocolatey é necessário e não pôde ser instalado."))
+                        return
+
+                choco_bin = get_choco_exe()
+                for idx, (name, method, pkg) in enumerate(selected, start=1):
+                    self.root.after(0, lambda n=name, i=idx, t=len(selected): lbl_prog_action.configure(text=f"Instalando ({i}/{t}): {n}..."))
+                    write_prog_log(f"--- Iniciando instalação: {name} ---")
+                    ok = False
+                    try:
+                        if method == "choco":
+                            res = subprocess.run([choco_bin, "install", pkg, "-y", "--no-progress"], capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
+                            ok = (res.returncode == 0)
+                            if not ok:
+                                write_prog_log(f"FALHA ({name}): {res.stderr or res.stdout}")
+                        elif method == "winget":
+                            w_bin = shutil.which("winget")
+                            if not w_bin:
+                                write_prog_log(f"FALHA ({name}): Winget não disponível neste sistema.")
+                            else:
+                                res = subprocess.run([w_bin, "install", "--id", pkg, "--silent", "--accept-source-agreements", "--accept-package-agreements"], capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
+                                ok = (res.returncode == 0)
+                                if not ok:
+                                    write_prog_log(f"FALHA ({name}): {res.stderr or res.stdout}")
+                        elif method == "offline":
+                            exe_path = find_offline_installer(pkg[0].replace(".exe", ""))
+                            if not exe_path:
+                                write_prog_log(f"FALHA ({name}): Arquivo {pkg[0]} não encontrado em {programas_dir}")
+                            else:
+                                res = subprocess.run([exe_path, pkg[1]], capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
+                                ok = (res.returncode == 0)
+                                if not ok:
+                                    write_prog_log(f"FALHA ({name}): Código {res.returncode} - {res.stderr or res.stdout}")
+                        elif method == "offline_or_choco":
+                            prefix, choco_pkg, silent_flag = pkg
+                            exe_path = find_offline_installer(prefix)
+                            if exe_path:
+                                write_prog_log(f"Usando instalador offline: {exe_path}")
+                                res = subprocess.run([exe_path, silent_flag], capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
+                                ok = (res.returncode == 0)
+                            else:
+                                res = subprocess.run([choco_bin, "install", choco_pkg, "-y", "--no-progress"], capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
+                                ok = (res.returncode == 0)
+                            if not ok:
+                                write_prog_log(f"FALHA ({name}): {res.stderr or res.stdout}")
+                    except Exception as ex:
+                        write_prog_log(f"EXCEÇÃO ({name}): {ex}")
+                        ok = False
+
+                    if ok:
+                        write_prog_log(f"SUCESSO: {name} instalado.")
+                        sucessos.append(name)
+                    else:
+                        falhas.append(name)
+
+                    self.root.after(0, lambda v=idx: progress_bar.configure(value=v))
+
+                self.root.after(0, lambda: lbl_prog_action.configure(text="Instalações finalizadas."))
+                self.root.after(0, lambda: btn_install_sel.configure(state='normal'))
+                self.root.after(0, lambda: btn_install_choco.configure(state='normal'))
+                summary = f"Concluído!\n\nSucessos ({len(sucessos)}): {', '.join(sucessos) or 'Nenhum'}\nFalhas ({len(falhas)}): {', '.join(falhas) or 'Nenhuma'}\n\nLog salvo em: {log_file_path}"
+                self.root.after(0, lambda: messagebox.showinfo("Relatório de Instalação", summary))
+
+            threading.Thread(target=worker, daemon=True).start()
+
+        ttk.Button(top_btns, text="Selecionar Todos", command=lambda: set_all(True)).pack(side='left', padx=(0, 5))
+        ttk.Button(top_btns, text="Desmarcar Todos", command=lambda: set_all(False)).pack(side='left', padx=(0, 5))
+        btn_install_choco = ttk.Button(top_btns, text="Instalar / Verificar Chocolatey", command=run_install_choco_only)
+        btn_install_choco.pack(side='left', padx=(0, 5))
+        ttk.Button(top_btns, text="Abrir Pasta 'programas'", command=lambda: os.startfile(programas_dir)).pack(side='left', padx=(0, 5))
+        btn_install_sel = ttk.Button(top_btns, text="Instalar Selecionados", command=run_selected_installs)
+        btn_install_sel.pack(side='right')
+
     def show_agents_tab(self):
         lbl = ttk.Label(self.content_area, text="Gerenciador de Agentes", font=('Segoe UI', 16, 'bold'))
         lbl.pack(anchor='w', pady=(0, 20))
@@ -229,6 +498,8 @@ class WindowsOptimizerApp:
             btn_frame.pack(anchor='w')
 
             if is_inventory:
+                import shutil
+                import time
                 config_path = r"C:\ProgramData\ToolsWin\inventory_config.json"
                 saved_config = {}
                 if os.path.exists(config_path):
@@ -241,24 +512,153 @@ class WindowsOptimizerApp:
                 conf_frame = ttk.Frame(card)
                 conf_frame.pack(fill='x', pady=5)
                 
-                ttk.Label(conf_frame, text="ID Empresa:").grid(row=0, column=0, sticky='w')
-                ent_id = ttk.Entry(conf_frame, width=10)
+                ttk.Label(conf_frame, text="ID da Empresa:").grid(row=0, column=0, sticky='w')
+                ent_id = ttk.Entry(conf_frame, width=12)
                 ent_id.grid(row=0, column=1, padx=5)
-                ent_id.insert(0, saved_config.get("EMPRESA_ID", "4"))
+                ent_id.insert(0, str(saved_config.get("EMPRESA_ID", "4")))
 
-                def save_and_install():
-                    with open(config_path, "w") as f:
-                        json.dump({
-                            "API_URL": "http://31.97.251.77:8090", 
-                            "EMPRESA_ID": ent_id.get(), 
-                            "AGENT_API_KEY": "kisjanbrh1245ta568ha1"
-                        }, f)
-                    self.run_raw_cmd(install_cmd)
-                    subprocess.Popen([sys.executable, "--run-inventory"], creationflags=subprocess.CREATE_NO_WINDOW)
-                    messagebox.showinfo("Ação Concluída", "Inventário configurado, executado e agendado com sucesso!")
+                lbl_rmm_status = ttk.Label(card, text="", foreground=COLOR_SUCCESS)
+                lbl_rmm_status.pack(anchor='w', pady=(4, 0))
 
-                ttk.Button(btn_frame, text="Instalar Inventário", command=save_and_install).pack(side='left', padx=(0, 5))
-                ttk.Button(btn_frame, text="Desinstalar", command=lambda c=uninstall_cmd: [self.run_raw_cmd(c), messagebox.showinfo("Ação Concluída", "O comando de desinstalação foi enviado ao sistema em segundo plano.")]).pack(side='left')
+                def find_bundled_or_local(filename):
+                    candidates = [
+                        get_resource_path(filename),
+                        os.path.join(os.path.abspath("."), "sistema_inventario", "Instalador_Agente_Monitor", filename),
+                        os.path.join(os.path.dirname(os.path.abspath(__file__)), "sistema_inventario", "Instalador_Agente_Monitor", filename),
+                    ]
+                    for p in candidates:
+                        if os.path.exists(p):
+                            return p
+                    return None
+
+                def run_rmm_action(mode):
+                    empresa_id = ent_id.get().strip()
+                    if mode != "uninstall" and not empresa_id.isdigit():
+                        messagebox.showerror("Atenção", "Por favor, digite o ID da Empresa (apenas números) antes de prosseguir.")
+                        return
+
+                    def worker():
+                        install_dir = r"C:\ProgramData\AgenteMonitor"
+                        try:
+                            self.root.after(0, lambda: lbl_rmm_status.configure(text="Parando processos e serviços antigos...", foreground=COLOR_WARNING))
+                            subprocess.run(["taskkill", "/IM", "agente_monitor.exe", "/F"], capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
+
+                            old_service = os.path.join(install_dir, "agente_service.exe")
+                            if os.path.exists(old_service):
+                                subprocess.run([old_service, "stop"], capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
+                                subprocess.run([old_service, "uninstall"], capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
+
+                            subprocess.run(["schtasks", "/Delete", "/TN", "AgenteMonitorFredSouza", "/F"], capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
+                            subprocess.run(["schtasks", "/Delete", "/TN", "ToolsWin_Inventory", "/F"], capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
+
+                            startup_dir = os.path.join(os.environ.get("ProgramData", r"C:\ProgramData"), r"Microsoft\Windows\Start Menu\Programs\StartUp")
+                            shortcut = os.path.join(startup_dir, "Agente Monitor.lnk")
+                            if os.path.exists(shortcut):
+                                try:
+                                    os.remove(shortcut)
+                                except Exception:
+                                    pass
+
+                            time.sleep(1.5)
+
+                            if mode == "uninstall":
+                                self.root.after(0, lambda: lbl_rmm_status.configure(text="Limpando arquivos do sistema..."))
+                                shutil.rmtree(install_dir, ignore_errors=True)
+                                if os.path.exists(config_path):
+                                    try:
+                                        os.remove(config_path)
+                                    except Exception:
+                                        pass
+                                self.root.after(0, lambda: lbl_rmm_status.configure(text="Agente desinstalado com sucesso.", foreground=COLOR_SUCCESS))
+                                self.root.after(0, lambda: messagebox.showinfo("Sucesso", "Agente desinstalado com sucesso."))
+                                return
+
+                            self.root.after(0, lambda: lbl_rmm_status.configure(text="Preparando arquivos e configurações..."))
+                            os.makedirs(install_dir, exist_ok=True)
+                            os.makedirs(os.path.dirname(config_path), exist_ok=True)
+
+                            with open(config_path, "w", encoding="utf-8") as f:
+                                json.dump({
+                                    "API_URL": "http://31.97.251.77:8090",
+                                    "EMPRESA_ID": empresa_id,
+                                    "AGENT_API_KEY": "kisjanbrh1245ta568ha1"
+                                }, f)
+
+                            run_once_val = "True" if mode == "inventory" else "False"
+                            config_content = (
+                                "# Configuração RMM\n"
+                                "API_URL=http://31.97.251.77:8090\n"
+                                f"EMPRESA_ID={empresa_id}\n"
+                                "AGENT_API_KEY=kisjanbrh1245ta568ha1\n"
+                                f"RUN_ONCE={run_once_val}\n"
+                            )
+                            with open(os.path.join(install_dir, "config.env"), "w", encoding="utf-8") as f:
+                                f.write(config_content)
+
+                            agent_src = find_bundled_or_local("agente_monitor.exe")
+                            winsw_src = find_bundled_or_local("winsw.exe")
+
+                            if agent_src:
+                                target_exe = os.path.join(install_dir, "agente_monitor.exe")
+                                shutil.copy2(agent_src, target_exe)
+                                target_args = ""
+                            else:
+                                target_exe = sys.executable
+                                target_args = "--run-inventory --once" if mode == "inventory" else "--run-inventory"
+
+                            if mode == "monitor":
+                                if winsw_src:
+                                    self.root.after(0, lambda: lbl_rmm_status.configure(text="Configurando Serviço Windows (AgenteMonitorFredSouza)..."))
+                                    service_exe = os.path.join(install_dir, "agente_service.exe")
+                                    shutil.copy2(winsw_src, service_exe)
+                                    args_xml = f"\n  <arguments>{target_args}</arguments>" if target_args else ""
+                                    xml_content = (
+                                        "<service>\n"
+                                        "  <id>AgenteMonitorFredSouza</id>\n"
+                                        "  <name>Agente Monitor de TI (FredSouza)</name>\n"
+                                        "  <description>Servico de infraestrutura corporativa.</description>\n"
+                                        f"  <executable>{target_exe}</executable>{args_xml}\n"
+                                        f"  <workingdirectory>{install_dir}</workingdirectory>\n"
+                                        "  <log mode=\"roll\"></log>\n"
+                                        "  <onfailure action=\"restart\" delay=\"10 sec\"/>\n"
+                                        "</service>"
+                                    )
+                                    with open(os.path.join(install_dir, "agente_service.xml"), "w", encoding="utf-8") as f:
+                                        f.write(xml_content)
+
+                                    res = subprocess.run([service_exe, "install"], capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
+                                    if res.returncode != 0 and "já existe" not in res.stderr.lower() and "already exists" not in res.stderr.lower():
+                                        raise Exception(f"Falha na instalação do serviço: {res.stderr or res.stdout}")
+                                    res = subprocess.run([service_exe, "start"], capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
+                                    if res.returncode != 0 and "já está" not in res.stderr.lower() and "already running" not in res.stderr.lower():
+                                        raise Exception(f"Falha ao iniciar o serviço: {res.stderr or res.stdout}")
+                                else:
+                                    self.root.after(0, lambda: lbl_rmm_status.configure(text="Agendando monitoramento contínuo..."))
+                                    tr_cmd = f'"{target_exe}" {target_args}'.strip()
+                                    subprocess.run(['schtasks', '/create', '/tn', 'ToolsWin_Inventory', '/tr', tr_cmd, '/sc', 'onlogon', '/ru', 'SYSTEM', '/f'], capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
+                                    subprocess.Popen([target_exe] + (target_args.split() if target_args else []), cwd=install_dir, creationflags=subprocess.CREATE_NO_WINDOW)
+                            else:
+                                self.root.after(0, lambda: lbl_rmm_status.configure(text="Configurando rotina de Inventário (a cada 5 min)..."))
+                                tr_cmd = f'"{target_exe}" {target_args}'.strip()
+                                cmd = f'schtasks /Create /TN "AgenteMonitorFredSouza" /TR "{tr_cmd}" /SC MINUTE /MO 5 /RU SYSTEM /F'
+                                res = subprocess.run(cmd, capture_output=True, text=True, shell=True, creationflags=subprocess.CREATE_NO_WINDOW)
+                                if res.returncode != 0:
+                                    raise Exception(f"Falha ao agendar tarefa: {res.stderr or res.stdout}")
+                                self.root.after(0, lambda: lbl_rmm_status.configure(text="Iniciando primeira coleta..."))
+                                subprocess.Popen([target_exe] + (target_args.split() if target_args else []), cwd=install_dir, creationflags=subprocess.CREATE_NO_WINDOW)
+
+                            self.root.after(0, lambda: lbl_rmm_status.configure(text="Configuração aplicada com sucesso!", foreground=COLOR_SUCCESS))
+                            self.root.after(0, lambda: messagebox.showinfo("Sucesso", "Configuração do Agente aplicada com sucesso!"))
+                        except Exception as e:
+                            err_msg = str(e)
+                            self.root.after(0, lambda: lbl_rmm_status.configure(text="Operação falhou.", foreground=COLOR_DANGER))
+                            self.root.after(0, lambda: messagebox.showerror("Erro", f"Ocorreu um erro durante o processo:\n\n{err_msg}"))
+
+                    threading.Thread(target=worker, daemon=True).start()
+
+                ttk.Button(btn_frame, text="Instalação Inventário", command=lambda: run_rmm_action("inventory")).pack(side='left', padx=(0, 5))
+                ttk.Button(btn_frame, text="Instalação Completa", command=lambda: run_rmm_action("monitor")).pack(side='left', padx=(0, 5))
+                ttk.Button(btn_frame, text="Desinstalar Agente", command=lambda: run_rmm_action("uninstall")).pack(side='left')
             else:
                 
                 def run_and_trigger(c, is_cs):
@@ -369,7 +769,9 @@ class WindowsOptimizerApp:
             except:
                 pass
         res_check = subprocess.run('schtasks /query /tn "ToolsWin_Inventory"', shell=True, capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
-        is_inventoriada = (res_check.returncode == 0)
+        res_check2 = subprocess.run('schtasks /query /tn "AgenteMonitorFredSouza"', shell=True, capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
+        res_check3 = subprocess.run('sc query "AgenteMonitorFredSouza"', shell=True, capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
+        is_inventoriada = (res_check.returncode == 0) or (res_check2.returncode == 0) or (res_check3.returncode == 0)
         
         status_text = f"✅ MÁQUINA INVENTARIADA (Empresa ID: {emp_id})" if is_inventoriada else "❌ MÁQUINA NÃO INVENTARIADA"
         
@@ -1936,7 +2338,8 @@ while ($true) {
             if os.path.exists(config_path):
                 with open(config_path, "r") as f:
                     cfg = json.load(f)
-                inventory_module.send_heartbeat(cfg.get("API_URL"), cfg.get("AGENT_API_KEY"), cfg.get("EMPRESA_ID"))
+                run_once = "--once" in sys.argv
+                inventory_module.start_monitor(cfg.get("API_URL"), cfg.get("AGENT_API_KEY"), cfg.get("EMPRESA_ID"), run_once=run_once)
         except Exception as e:
             pass
         sys.exit(0)
